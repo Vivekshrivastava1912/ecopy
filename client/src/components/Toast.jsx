@@ -1,46 +1,46 @@
 import React, { useEffect } from 'react';
-import { AlertCircle, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 export default function Toast({ toast, onClose }) {
-  if (!toast) return null;
-
   useEffect(() => {
+    if (!toast) return undefined;
     const timer = setTimeout(() => {
       onClose();
     }, 5000);
     return () => clearTimeout(timer);
   }, [toast, onClose]);
 
+  if (!toast) return null;
+
   const typeStyles = {
-    error: 'bg-red-950/90 border-red-500/50 text-red-200 shadow-red-glow',
-    warning: 'bg-amber-950/90 border-amber-500/50 text-amber-200 shadow-amber-glow',
-    success: 'bg-emerald-950/90 border-neon/50 text-emerald-200 shadow-neon-glow'
+    error: 'bg-red-50 border-red-200 text-red-900',
+    warning: 'bg-amber-50 border-amber-200 text-amber-900',
+    success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+    info: 'bg-slate-50 border-slate-200 text-slate-900'
   };
 
   const icons = {
-    error: <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />,
-    warning: <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />,
-    success: <CheckCircle2 className="w-5 h-5 text-neon shrink-0" />
+    error: <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />,
+    warning: <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />,
+    success: <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />,
+    info: <Info className="w-5 h-5 text-slate-700 shrink-0" />
   };
 
   return (
-    <div className={`fixed bottom-6 right-6 z-50 max-w-md w-full p-4 rounded-xl border backdrop-blur-md shadow-xl flex items-start gap-3 transition-all transform animate-bounce-short ${typeStyles[toast.type] || typeStyles.error}`}>
-      {icons[toast.type] || icons.error}
-      <div className="flex-1 text-xs sm:text-sm">
-        <h4 className="font-semibold capitalize tracking-wide">{toast.title || toast.type}</h4>
-        <p className="mt-0.5 opacity-90 leading-relaxed">{toast.message}</p>
-        {toast.actionText && (
-          <button 
-            onClick={toast.onAction}
-            className="mt-2 px-3 py-1 bg-white/10 hover:bg-white/20 rounded-md font-medium text-xs border border-white/20 transition-colors"
-          >
-            {toast.actionText}
-          </button>
-        )}
+    <div
+      className={`fixed bottom-5 right-5 z-50 max-w-sm w-[calc(100%-2.5rem)] p-3.5 rounded-lg border shadow-lg flex items-start gap-2.5 animate-fade-in ${
+        typeStyles[toast.type] || typeStyles.info
+      }`}
+    >
+      {icons[toast.type] || icons.info}
+      <div className="flex-1 text-xs">
+        <h4 className="font-bold">{toast.title || toast.type}</h4>
+        <p className="mt-0.5 text-[11px] opacity-90 leading-relaxed">{toast.message}</p>
       </div>
-      <button 
-        onClick={onClose} 
-        className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors"
+      <button
+        type="button"
+        onClick={onClose}
+        className="text-slate-400 hover:text-slate-800 p-0.5 rounded transition-colors cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>

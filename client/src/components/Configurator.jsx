@@ -1,33 +1,52 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, FileText, Layers, Copy, Palette, Check, AlertCircle, Sparkles, Eye } from 'lucide-react';
+import {
+  Settings,
+  Layers,
+  Copy,
+  Palette,
+  Check,
+  AlertCircle,
+  Sparkles,
+  Eye,
+  MapPin,
+  Camera
+} from 'lucide-react';
 
-export default function Configurator({ 
-  fileData, 
+export default function Configurator({
+  fileData,
   editedConfig,
-  onConfigChange, 
+  kiosks = [],
+  selectedKiosk,
+  onSelectKiosk,
+  onConfigChange,
   onProceedToPayment
 }) {
+  const initialIsColor =
+    selectedKiosk && !selectedKiosk.supportsColor
+      ? false
+      : typeof editedConfig?.isColor === 'boolean'
+        ? editedConfig.isColor
+        : false;
+
   const [pageRangeMode, setPageRangeMode] = useState('all'); // 'all', 'custom'
   const [customRange, setCustomRange] = useState('');
   const [pagesToPrint, setPagesToPrint] = useState(fileData ? fileData.totalPages : 1);
-  const [isColor, setIsColor] = useState(false);
+  const [isColor, setIsColor] = useState(initialIsColor);
   const [isDuplex, setIsDuplex] = useState(false);
   const [copies, setCopies] = useState(1);
   const [pageRangeError, setPageRangeError] = useState('');
-  const [isLoadingPreview, setIsLoadingPreview] = useState(true);
 
+  // Enforce B&W if user switches to a B&W-only kiosk
   useEffect(() => {
-    setIsLoadingPreview(true);
-    const timer = setTimeout(() => {
-      setIsLoadingPreview(false);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [fileData]);
+    if (selectedKiosk && !selectedKiosk.supportsColor && isColor) {
+      setIsColor(false);
+    }
+  }, [selectedKiosk, isColor]);
 
   // Real-time Page Range Validation
   useEffect(() => {
     if (!fileData) return;
-    
+
     if (pageRangeMode === 'all') {
       setPagesToPrint(fileData.totalPages);
       setPageRangeError('');
@@ -42,7 +61,7 @@ export default function Configurator({
       let hasError = false;
       let outOfBounds = false;
 
-      const parts = customRange.split(',').map(s => s.trim());
+      const parts = customRange.split(',').map((s) => s.trim());
       for (const part of parts) {
         if (!part) continue;
         if (part.includes('-')) {
@@ -57,7 +76,7 @@ export default function Configurator({
           if (end > fileData.totalPages) {
             outOfBounds = true;
           }
-          calculatedCount += (Math.min(end, fileData.totalPages) - start + 1);
+          calculatedCount += Math.min(end, fileData.totalPages) - start + 1;
         } else {
           const pageNum = parseInt(part, 10);
           if (isNaN(pageNum) || pageNum < 1) {
@@ -85,7 +104,9 @@ export default function Configurator({
     }
   }, [pageRangeMode, customRange, fileData]);
 
-  const ratePerPage = isColor ? 10.0 : 2.0;
+  const bwRate = selectedKiosk?.pricing?.bwPerPage ?? 2.0;
+  const colorRate = selectedKiosk?.pricing?.colorPerPage > 0 ? selectedKiosk.pricing.colorPerPage : 10.0;
+  const ratePerPage = isColor ? colorRate : bwRate;
   const duplexMultiplier = isDuplex ? 0.85 : 1.0;
   const totalPrice = Number((pagesToPrint * ratePerPage * copies * duplexMultiplier).toFixed(2));
 
@@ -103,118 +124,150 @@ export default function Configurator({
     }
   }, [pagesToPrint, pageRangeMode, customRange, isColor, isDuplex, copies, totalPrice, pageRangeError]);
 
+  const isPdf =
+    fileData?.extension?.toLowerCase() === 'pdf' ||
+    fileData?.name?.toLowerCase().endsWith('.pdf');
+  const colorSupported = selectedKiosk ? selectedKiosk.supportsColor : true;
+
   return (
     <div className="w-full space-y-5 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Settings className="w-4 h-4 text-black" />
-          <h3 className="text-sm sm:text-base font-bold text-slate-900">Print Configuration & Options</h3>
+          <h3 className="text-sm sm:text-base font-bold text-slate-900">Print Configuration & Pricing</h3>
         </div>
         <span className="text-xs text-slate-500 font-mono">Live Cost Calculator</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        
         {/* Document Preview Box (Left Column) */}
         <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-4 flex flex-col justify-between shadow-sm">
           <div>
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <Eye className="w-3.5 h-3.5 text-black" /> Live Preview
+                <Eye className="w-3.5 h-3.5 text-black" /> Final Print Preview
               </span>
               <span className="text-[10px] font-mono text-slate-800 font-bold bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                {editedConfig?.rotation || 0}°
+                {editedConfig?.rotation || 0}° • {isColor ? 'COLOR' : 'B&W'}
               </span>
             </div>
 
-            {/* Skeleton Loader vs Rendered Preview */}
-            <div className="aspect-[3/4] w-full rounded-md bg-slate-50 border border-slate-200 overflow-hidden relative flex flex-col items-center justify-center p-3">
-              {isLoadingPreview ? (
-                <div className="w-full h-full flex flex-col items-center justify-center space-y-2 animate-pulse">
-                  <div className="w-8 h-8 rounded-md bg-slate-200 flex items-center justify-center text-slate-600">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <div className="h-2 bg-slate-200 rounded w-1/2"></div>
-                </div>
-              ) : (fileData?.extension?.toLowerCase() === 'pdf' || fileData?.name?.toLowerCase().endsWith('.pdf')) ? (
-                /* Native Full PDF Document Viewer with Fit Scaling */
-                <div 
-                  className="w-full h-full flex items-center justify-center overflow-hidden bg-white rounded transition-all duration-200 relative"
-                  style={{
-                    filter: isColor ? 'none' : 'grayscale(100%) contrast(120%)'
-                  }}
+            <div className="aspect-[3/4] w-full rounded-md bg-slate-50 border border-slate-200 overflow-hidden relative flex items-center justify-center p-2">
+              {isPdf ? (
+                <div
+                  className="w-full h-full flex items-center justify-center overflow-hidden bg-white rounded relative"
+                  style={{ filter: isColor ? 'none' : 'grayscale(100%) contrast(115%)' }}
                 >
                   <iframe
-                    src={`${fileData.dataUrl || fileData.cloudinaryUrl || fileData.imagePreviewUrl}#page=1&view=Fit&toolbar=0&navpanes=0&scrollbar=0`}
-                    className="w-full h-full rounded shadow-sm border-0"
-                    style={{
-                      filter: isColor ? 'none' : 'grayscale(100%) contrast(120%)'
-                    }}
+                    src={`${fileData?.pdfObjectUrl || fileData?.dataUrl}#page=1&view=Fit&toolbar=0&navpanes=0&scrollbar=0`}
+                    className="w-full h-full rounded border-0"
+                    style={{ transform: `rotate(${editedConfig?.rotation || 0}deg)` }}
                     title="PDF Live Preview"
                   />
+                  {editedConfig?.watermarkText && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <span className="text-lg font-black text-slate-900/25 uppercase tracking-widest -rotate-45 font-mono">
+                        {editedConfig.watermarkText}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              ) : fileData?.imagePreviewUrl || fileData?.cloudinaryUrl ? (
-                /* Live Image Preview */
-                <div className="w-full h-full flex items-center justify-center overflow-hidden">
-                  <img
-                    src={fileData.imagePreviewUrl || fileData.cloudinaryUrl}
-                    alt="Document Preview"
-                    className="max-w-full max-h-full object-contain rounded shadow-sm"
-                    style={{
-                      transform: `rotate(${editedConfig?.rotation || 0}deg)`,
-                      filter: isColor ? 'none' : 'grayscale(100%) contrast(120%)'
-                    }}
-                  />
-                </div>
+              ) : (fileData?.pagePreviews?.[0] || fileData?.imagePreviewUrl) ? (
+                <img
+                  src={fileData.pagePreviews?.[0] || fileData.imagePreviewUrl}
+                  alt="Final Edited Preview"
+                  className="max-w-full max-h-full object-contain rounded shadow-sm"
+                  style={{ filter: isColor ? 'none' : 'grayscale(100%)' }}
+                />
               ) : (
-                <div className="w-full h-full bg-white text-slate-900 rounded-sm p-4 shadow-sm overflow-hidden flex flex-col justify-between text-[11px] border border-slate-200">
-                  <div>
-                    <div className="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
-                      <div className="font-bold text-[10px] text-slate-900 tracking-wider">ECOPY CLOUD DOC</div>
-                      <div className="text-[8px] font-mono text-slate-400">READY</div>
-                    </div>
-                    <h4 className="font-bold text-slate-900 text-xs mb-1 line-clamp-1">{fileData?.name}</h4>
-                    <p className="text-[10px] text-slate-500 leading-snug">
-                      Configured for <span className="font-bold text-slate-900">{pagesToPrint} page(s)</span>.
-                    </p>
-                    <div className="mt-3 space-y-1.5 opacity-60">
-                      <div className="h-1.5 bg-slate-300 rounded w-full"></div>
-                      <div className="h-1.5 bg-slate-200 rounded w-4/5"></div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500 font-mono">
-                    <span className="font-bold">{isColor ? 'COLOR PRINT' : 'B&W MONOCHROME'}</span>
-                    <span>{isDuplex ? 'DUPLEX' : 'SINGLE SIDED'}</span>
-                  </div>
-                </div>
+                <div className="text-xs text-slate-400">Preview unavailable</div>
               )}
             </div>
           </div>
 
-          <div className="mt-2 text-center">
-            <span className="text-[11px] text-slate-500">
-              Selected Pages: <span className="text-slate-900 font-bold font-mono">{pagesToPrint}</span> of {fileData?.totalPages || 1}
+          {/* Applied Edits Badges */}
+          <div className="mt-3 flex flex-wrap gap-1.5 justify-center">
+            {fileData?.sourceType === 'camera' && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded">
+                <Camera className="w-2.5 h-2.5" /> Camera
+              </span>
+            )}
+            <span className="text-[10px] font-mono bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded">
+              {pagesToPrint}/{fileData?.totalPages || 1} pg
             </span>
+            {editedConfig?.watermarkText && (
+              <span className="text-[10px] font-mono bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded">
+                Watermark: {editedConfig.watermarkText}
+              </span>
+            )}
           </div>
         </div>
 
         {/* Configuration Controls (Right Column) */}
         <div className="lg:col-span-7 space-y-4">
-          
-          {/* Page Range Selection (Custom Page option) */}
+          {/* Kiosk Target Selector (for PC Desktop Agent Queue) */}
+          {kiosks.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2 shadow-sm">
+              <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-black" /> Select Target Kiosk Queue
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {kiosks.map((k) => {
+                  const isOffline = k.status === 'OFFLINE';
+                  const active = selectedKiosk?.kioskId === k.kioskId;
+                  return (
+                    <button
+                      key={k.kioskId}
+                      type="button"
+                      disabled={isOffline}
+                      onClick={() => onSelectKiosk && onSelectKiosk(k)}
+                      className={`p-2.5 rounded-md border text-left transition-all ${
+                        active
+                          ? 'bg-black text-white border-black'
+                          : isOffline
+                            ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-400 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold">{k.kioskId}</span>
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                            isOffline
+                              ? 'bg-red-100 text-red-700'
+                              : active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {isOffline ? 'OFFLINE' : k.supportsColor ? 'B&W + Color' : 'B&W Only'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold truncate mt-0.5">{k.name}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Page Range Selection */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3 shadow-sm">
             <label className="text-xs font-bold text-slate-900 flex items-center justify-between">
-              <span className="flex items-center gap-1.5"><Layers className="w-4 h-4 text-black" /> Page Selection</span>
-              <span className="text-[11px] text-slate-500 font-mono">Total {fileData ? fileData.totalPages : 1} Pages</span>
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-black" /> Page Selection
+              </span>
+              <span className="text-[11px] text-slate-500 font-mono">
+                Total {fileData ? fileData.totalPages : 1} Page(s)
+              </span>
             </label>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setPageRangeMode('all')}
-                className={`py-2 px-3 rounded-md border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+                className={`py-2 px-3 rounded-md border text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   pageRangeMode === 'all'
                     ? 'bg-black text-white border-black font-bold'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -227,7 +280,7 @@ export default function Configurator({
               <button
                 type="button"
                 onClick={() => setPageRangeMode('custom')}
-                className={`py-2 px-3 rounded-md border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+                className={`py-2 px-3 rounded-md border text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   pageRangeMode === 'custom'
                     ? 'bg-black text-white border-black font-bold'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -237,14 +290,13 @@ export default function Configurator({
               </button>
             </div>
 
-            {/* Custom Range Input */}
             {pageRangeMode === 'custom' && (
               <div className="pt-1 space-y-1 animate-fade-in">
                 <input
                   type="text"
                   value={customRange}
                   onChange={(e) => setCustomRange(e.target.value)}
-                  placeholder={`e.g. 1-3 or 2, 4 (Max pages: ${fileData ? fileData.totalPages : 1})`}
+                  placeholder={`e.g. 1-3 or 2, 4 (Max: ${fileData ? fileData.totalPages : 1})`}
                   className={`w-full bg-slate-50 border rounded-md px-3 py-2 text-xs text-slate-900 placeholder-slate-400 font-mono outline-none transition-colors ${
                     pageRangeError ? 'border-red-500 bg-red-50/50' : 'border-slate-200 focus:border-black'
                   }`}
@@ -256,17 +308,15 @@ export default function Configurator({
                   </p>
                 ) : (
                   <p className="text-[10px] text-slate-400 font-mono">
-                    Enter single pages separated by commas or hyphen range (e.g. 1-3, 5)
+                    Comma-separated pages or ranges (e.g. 1-3, 5)
                   </p>
                 )}
               </div>
             )}
           </div>
 
-          {/* Color Mode & Layout */}
+          {/* Color Mode & Copies */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            
-            {/* Black & White vs Color Option */}
             <div className="rounded-lg border border-slate-200 bg-white p-4">
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5 mb-2.5">
                 <Palette className="w-4 h-4 text-black" /> Color Mode
@@ -276,30 +326,32 @@ export default function Configurator({
                 <button
                   type="button"
                   onClick={() => setIsColor(false)}
-                  className={`py-2 px-2.5 rounded-md border text-xs font-semibold transition-all ${
+                  className={`py-2 px-2.5 rounded-md border text-xs font-semibold transition-all cursor-pointer ${
                     !isColor
                       ? 'bg-black text-white border-black font-bold'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  B&W (₹2/pg)
+                  B&W (₹{bwRate}/pg)
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setIsColor(true)}
+                  disabled={!colorSupported}
+                  onClick={() => colorSupported && setIsColor(true)}
                   className={`py-2 px-2.5 rounded-md border text-xs font-semibold transition-all ${
                     isColor
                       ? 'bg-black text-white border-black font-bold'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      : !colorSupported
+                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer'
                   }`}
                 >
-                  Color (₹10/pg)
+                  {colorSupported ? `Color (₹${colorRate}/pg)` : 'No Color'}
                 </button>
               </div>
             </div>
 
-            {/* Copies & Duplex */}
             <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
@@ -314,7 +366,7 @@ export default function Configurator({
                   <button
                     type="button"
                     onClick={() => setCopies(Math.max(1, copies - 1))}
-                    className="w-6 h-6 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs"
+                    className="w-6 h-6 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs cursor-pointer"
                   >
                     -
                   </button>
@@ -322,20 +374,19 @@ export default function Configurator({
                   <button
                     type="button"
                     onClick={() => setCopies(copies + 1)}
-                    className="w-6 h-6 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs"
+                    className="w-6 h-6 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs cursor-pointer"
                   >
                     +
                   </button>
                 </div>
               </div>
 
-              {/* Duplex Toggle */}
               <button
                 type="button"
                 onClick={() => setIsDuplex(!isDuplex)}
-                className={`w-full py-1.5 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between transition-all ${
-                  isDuplex 
-                    ? 'bg-slate-900 text-white border-slate-900' 
+                className={`w-full py-1.5 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                  isDuplex
+                    ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}
               >
@@ -354,7 +405,7 @@ export default function Configurator({
               <div className="flex items-baseline gap-1.5">
                 <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">₹{totalPrice.toFixed(2)}</span>
                 <span className="text-[11px] text-slate-500">
-                  ({pagesToPrint} pgs × ₹{ratePerPage} × {copies} copy)
+                  ({pagesToPrint} pg × ₹{ratePerPage} × {copies})
                 </span>
               </div>
             </div>
@@ -370,14 +421,11 @@ export default function Configurator({
               }`}
             >
               <Sparkles className="w-4 h-4" />
-              <span>PAY ₹{totalPrice.toFixed(2)} & PRINT</span>
+              <span>PAY ₹{totalPrice.toFixed(2)} & QUEUE</span>
             </button>
           </div>
-
         </div>
       </div>
     </div>
   );
 }
-
-
